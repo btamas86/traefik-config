@@ -1,0 +1,50 @@
+networks:
+  public:
+    external: true
+    name: ${TRAEFIK_NETWORK}
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: ${TRAEFIK_SUBNET}
+
+volumes:
+  traefik-certificates:
+
+services:
+  reverse-proxy:
+    image: traefik:v3.5
+    container_name: traefik
+    command:
+      - --api.insecure=true
+      - --api.dashboard=true
+      - --providers.docker=true
+      - --providers.docker.network=${TRAEFIK_NETWORK}
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.defaultrule=Host(`{{ .Name }}.localhost`)
+      - --providers.docker.watch=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.mysql.address=:3306/tcp
+      - --entrypoints.vite.address=:5173/tcp
+      - --accesslog=false
+      - --accesslog.filepath=/var/log/traefik/access.log
+    ports:
+      - 80:80
+      - 443:443
+      - 3306:3306
+      - 5173:5173
+    volumes:
+      - traefik-certificates:/letsencrypt
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - public
+    restart: unless-stopped
+    labels:
+      - io.portainer.accesscontrol.teams=${TEAM}
+      - traefik.enable=true
+      - traefik.http.routers.${STACK}-dashboard.rule=Host(`${HOST}`)
+      - traefik.http.routers.${STACK}-dashboard.entrypoints=web # web | websecure
+      - traefik.http.routers.${STACK}-dashboard.tls=false
+      - traefik.http.routers.${STACK}-dashboard.tls.certresolver=default
+      - traefik.http.services.${STACK}-dashboard.loadbalancer.server.port=8080
