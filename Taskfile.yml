@@ -1,0 +1,69 @@
+version: '3'
+
+dotenv: ['.env']
+
+tasks:
+  default:
+    cmd: task -l
+
+  init:
+    cmds:
+      - task: make:env
+      - task: make:network
+    desc: "Execute the commands necessary for Traefik to work"
+
+  start:
+    cmd: docker compose up -d {{.CLI_ARGS}}
+    preconditions:
+      - test -f .env || true
+    desc: "Start services via docker-compose.yml"
+
+  stop:
+    cmd: docker compose stop {{.CLI_ARGS}}
+    desc: "Stop services all service"
+
+  down:
+    cmds:
+      - docker compose down {{.CLI_ARGS}}
+      - task: remove-network
+    desc: "Stop and cancel services"
+
+  restart:
+    cmds:
+      - task: stop
+      - task: start
+    desc: "Restart all services"
+
+  make:env:
+    cmds:
+      - cp .env.example .env
+    status:
+      - test -f .env
+    desc: "Create .env file from .env.example"
+
+  make:network:
+    cmd: docker network create $TRAEFIK_NETWORK
+    deps:
+      - network:check-env
+    status:
+      - docker network ls |grep -q $TRAEFIK_NETWORK || exit 1
+    desc: "Create Traefik public network in Docker"
+
+  remove:env:
+    cmd: rm .env
+    status:
+      - ! test -f .env && exit 1
+    desc: "Remove .env file from root"
+
+  remove:network:
+    cmd: docker network rm $TRAEFIK_NETWORK
+    deps:
+      - network:check-env
+    status:
+      - ! docker network ls |grep -q $TRAEFIK_NETWORK && exit 1
+    desc: "Remove Traefik public network from Docker"
+
+  network:check-env:
+    internal: true
+    preconditions:
+      - '[ -n "${TRAEFIK_NETWORK}" ]'
